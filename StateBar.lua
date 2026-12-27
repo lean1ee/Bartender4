@@ -135,6 +135,13 @@ elseif Bartender4.GameType.Forever then
 				{ id = "def", name = C_Spell.GetSpellName(71), index = 2 },
 				{ id = "berserker", name = C_Spell.GetSpellName(2458), index = 3 },
 			}
+		elseif k == "PRIEST" then
+			local shadowform = C_Spell.GetSpellName(15473)
+			if shadowform then
+				newT = {
+					{ id = "shadowform", name = shadowform, index = 1 },
+				}
+			end
 		end
 		rawset(t, k, newT)
 
@@ -236,7 +243,8 @@ function StateBar:UpdateStates(returnOnly)
 		statedriver = statedriver:gsub("%[bonusbar:5%]11", "[overridebar][possessbar][shapeshift]possess;[bonusbar:5]dragon;[vehicleui]vehicleui")
 	end
 
-	self:SetAttribute("_onstate-page", [[
+	local fallbackPage = Bartender4.Features.MainlineBarLayout and "GetOverrideBarIndex() or GetVehicleBarIndex() or 16" or "12"
+	self:SetAttribute("_onstate-page", ([[
 		if newstate == "possess" or newstate == "dragon" or newstate == "vehicleui" or newstate == "11" then
 			local stateoverride
 			if HasVehicleActionBar() then
@@ -254,13 +262,13 @@ function StateBar:UpdateStates(returnOnly)
 					return
 				end
 				print("Bartender4: Cannot determine possess/vehicle action bar page, please report this!")
-				stateoverride = 12
+				stateoverride = %s
 			end
 			newstate = stateoverride
 		end
 		self:SetAttribute("state", newstate)
 		control:ChildUpdate("state", newstate)
-	]])
+	]]):format(fallbackPage))
 
 	UnregisterStateDriver(self, "page")
 	self:SetAttribute("state-page", "0")

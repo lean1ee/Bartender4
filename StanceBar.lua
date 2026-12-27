@@ -18,6 +18,16 @@ local StanceButton_MT = {__index = StanceButtonPrototype}
 local Masque = LibStub("Masque", true)
 local KeyBound = LibStub("LibKeyBound-1.0")
 
+local issecret = issecretvalue or function() return false end
+
+local function setCooldownSafe(cooldown, start, duration, enable)
+	if issecret(start) or issecret(duration) or issecret(enable) then
+		cooldown:SetCooldown(start, duration)
+	else
+		CooldownFrame_Set(cooldown, start, duration, enable)
+	end
+end
+
 local defaults = { profile = Bartender4.Util:Merge({
 	enabled = true,
 	position = {
@@ -64,19 +74,51 @@ function StanceBarMod:ApplyConfig()
 	self.bar:ApplyConfig(self.db.profile)
 
 	if GetNumShapeshiftForms() == 0 then
-		self:Disable()
+		if InCombatLockdown() then
+			self.pendingDisable = true
+			self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		else
+			self.pendingDisable = nil
+			self:Disable()
+		end
+	else
+		self.pendingDisable = nil
 	end
 end
 
 function StanceBarMod:ReassignBindings()
-	if InCombatLockdown() then return end
+	if InCombatLockdown() then
+		self.pendingBindings = true
+		self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
+	self.pendingBindings = nil
+	if not self.pendingDisable then
+		self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	end
 	if not self.bar or not self.bar.buttons then return end
 	ClearOverrideBindings(self.bar)
 	for i = 1, min(#self.bar.buttons, 10) do
 		local button, real_button = ("SHAPESHIFTBUTTON%d"):format(i), ("BT4StanceButton%d"):format(i)
 		for k=1, select('#', GetBindingKey(button)) do
 			local key = select(k, GetBindingKey(button))
-			SetOverrideBindingClick(self.bar, false, key, real_button)
+			if key and key ~= "" then
+				SetOverrideBindingClick(self.bar, false, key, real_button)
+			end
+		end
+	end
+end
+
+function StanceBarMod:PLAYER_REGEN_ENABLED()
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	if self.pendingBindings then
+		self.pendingBindings = nil
+		self:ReassignBindings()
+	end
+	if self.pendingDisable then
+		self.pendingDisable = nil
+		if self:IsEnabled() and GetNumShapeshiftForms() == 0 then
+			self:Disable()
 		end
 	end
 end
@@ -89,21 +131,21 @@ function StanceButtonPrototype:Update()
 	self.icon:SetTexture(texture)
 
 	-- manage cooldowns
-	if texture then
+	if issecret(texture) or texture then
 		self.cooldown:Show()
 	else
 		self.cooldown:Hide()
 	end
 	local start, duration, enable = GetShapeshiftFormCooldown(id)
-	CooldownFrame_Set(self.cooldown, start, duration, enable)
+	setCooldownSafe(self.cooldown, start, duration, enable)
 
-	if isActive then
+	if not issecret(isActive) and isActive then
 		self:SetChecked(true)
 	else
 		self:SetChecked(false)
 	end
 
-	if isCastable then
+	if issecret(isCastable) or isCastable then
 		self.icon:SetVertexColor(1.0, 1.0, 1.0)
 	else
 		self.icon:SetVertexColor(0.4, 0.4, 0.4)
@@ -172,8 +214,15 @@ end
 local actionTmpl = "Stance Button %d (%s)"
 function StanceButtonPrototype:GetActionName()
 	local id = self:GetID()
-	local name = C_Spell.GetSpellName(select(4, GetShapeshiftFormInfo(id)))
-	return format(actionTmpl, id, name)
+	local spellID = select(4, GetShapeshiftFormInfo(id))
+	local name
+	if not issecret(spellID) and spellID then
+		name = C_Spell.GetSpellName(spellID)
+		if issecret(name) then
+			name = nil
+		end
+	end
+	return format(actionTmpl, id, name or "empty")
 end
 
 
@@ -230,6 +279,14 @@ end
 StanceBar.button_width = 30
 StanceBar.button_height = 30
 function StanceBar:UpdateStanceButtons()
+	if InCombatLockdown() then
+		self.updateStateOnCombatLeave = true
+		if self.buttons then
+			self:ForAll("Update")
+		end
+		return
+	end
+
 	local buttons = self.buttons or {}
 
 	local num_stances = GetNumShapeshiftForms()

@@ -101,7 +101,11 @@ local function generateOptions()
 								hidden = not UnitHasVehicleUI,
 								get = getFunc,
 								set = function(info, value)
-									if UnitHasVehicleUI("player") then
+									if InCombatLockdown() then
+										Bartender4:Print(L["Cannot access options during combat."])
+										return
+									end
+									if UnitHasVehicleUI("player") or (HasOverrideActionBar and HasOverrideActionBar()) then
 										Bartender4:Print(L["You have to exit the vehicle in order to be able to change the Vehicle UI settings."])
 										return
 									end

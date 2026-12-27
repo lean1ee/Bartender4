@@ -6,6 +6,7 @@
 local _, Bartender4 = ...
 
 local L = LibStub("AceLocale-3.0"):GetLocale("Bartender4")
+local issecret = issecretvalue or function() return false end
 
 -- The names of the buttons for the key binding UI and LibKeyBound.
 -- The totem buttons are named after their totem slot, but numbered here in the order they are shown in.
@@ -673,7 +674,7 @@ function TotemBar:UpdateActiveSlots()
 	for _, slot in ipairs(SHAMAN_TOTEM_PRIORITIES) do
 		local haveTotem = GetTotemInfo(slot)
 		local spell = GetMultiCastTotemSpells(slot)
-		if issecretvalue(haveTotem) or issecretvalue(spell) then return false end
+		if issecret(haveTotem) or issecret(spell) then return false end
 		if haveTotem and spell then
 			active[#active + 1] = slot
 		end

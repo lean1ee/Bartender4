@@ -168,7 +168,39 @@ function MicroMenuMod:ApplyConfig()
 	self.bar:ApplyConfig(self.db.profile)
 end
 
+function MicroMenuMod:PLAYER_REGEN_ENABLED()
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+
+	local pendingSetParent = self.pendingSetParent
+	local pendingRestoreParent = self.pendingRestoreParent
+	local pendingActionBarUpdate = self.pendingActionBarUpdate
+	local pendingBarShow = self.pendingBarShow
+
+	self.pendingSetParent = nil
+	self.pendingRestoreParent = nil
+	self.pendingActionBarUpdate = nil
+	self.pendingBarShow = nil
+
+	if pendingSetParent then
+		self:MicroMenuSetParent(MicroMenu, MicroMenu:GetParent())
+	end
+	if pendingRestoreParent then
+		self:RestoreMicroButtonParent()
+	end
+	if pendingActionBarUpdate then
+		self:ActionBarController_UpdateAll()
+	end
+	if pendingBarShow then
+		self:MicroMenuBarShow()
+	end
+end
+
 function MicroMenuMod:RestoreMicroButtonParent()
+	if InCombatLockdown() then
+		self.pendingRestoreParent = true
+		self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
 	MicroMenu:SetParent(UIParent)
 end
 
@@ -178,6 +210,11 @@ function MicroMenuMod:PET_BATTLE_CLOSE()
 end
 
 function MicroMenuMod:ActionBarController_UpdateAll()
+	if InCombatLockdown() then
+		self.pendingActionBarUpdate = true
+		self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
 	if self.ownedByUI and ActionBarController_GetCurrentActionBarState() == LE_ACTIONBAR_STATE_MAIN and not C_PetBattles.IsInBattle() then
 		self:RestoreMicroButtonParent()
 		self:MicroMenuBarShow()
@@ -185,6 +222,12 @@ function MicroMenuMod:ActionBarController_UpdateAll()
 end
 
 function MicroMenuMod:MicroMenuSetParent(_, parent)
+	if InCombatLockdown() then
+		self.pendingSetParent = true
+		self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
+
 	if parent == UIParent or parent == MicroMenuContainer or parent == Bartender4.UIHider then
 		for i,v in pairs(self.bar.buttons) do
 			v:SetParent(self.bar)
@@ -200,10 +243,15 @@ function MicroMenuMod:MicroMenuSetParent(_, parent)
 	end
 
 	self.ownedByUI = true
-	MicroMenu.oldGridSettings = nil -- reset grid settings so that layout always runs
+	Bartender4.Util:PurgeKey(MicroMenu, "oldGridSettings") -- reset grid settings so that layout always runs
 end
 
 function MicroMenuMod:MicroMenuBarShow()
+	if InCombatLockdown() then
+		self.pendingBarShow = true
+		self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
 	-- Only "fix" button anchors if another frame that uses the MicroButtonBar isn't active.
 	if not self.ownedByUI then
 		self.bar:UpdateButtonLayout()
@@ -250,7 +298,7 @@ function MicroMenuBar:UpdateButtonLayout()
 end
 
 if not Bartender4.GameType.Classic then
-	local QueueStatusMod = Bartender4:NewModule("QueueStatusButtonBar", "AceHook-3.0")
+	local QueueStatusMod = Bartender4:NewModule("QueueStatusButtonBar", "AceHook-3.0", "AceEvent-3.0")
 
 	-- create prototype information
 	local QueueStatusBar = setmetatable({}, {__index = Bar})
@@ -295,6 +343,14 @@ if not Bartender4.GameType.Classic then
 		self.bar:PerformLayout()
 	end
 
+	function QueueStatusMod:PLAYER_REGEN_ENABLED()
+		self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+		if self.pendingLayout then
+			self.pendingLayout = nil
+			self.bar:PerformLayout()
+		end
+	end
+
 	function QueueStatusBar:ApplyConfig(config)
 		Bar.ApplyConfig(self, config)
 
@@ -305,6 +361,11 @@ if not Bartender4.GameType.Classic then
 	QueueStatusBar.height = 45
 
 	function QueueStatusBar:PerformLayout()
+		if InCombatLockdown() then
+			QueueStatusMod.pendingLayout = true
+			QueueStatusMod:RegisterEvent("PLAYER_REGEN_ENABLED")
+			return
+		end
 		local bar = self.content
 		bar:ClearAllPoints()
 		bar:SetPoint("TOPLEFT", self, "TOPLEFT", 0, 0)

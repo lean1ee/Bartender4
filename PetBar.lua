@@ -46,7 +46,7 @@ function PetBarMod:OnEnable()
 	self.bar:RegisterEvent("PLAYER_CONTROL_GAINED")
 	self.bar:RegisterEvent("PLAYER_FARSIGHT_FOCUS_CHANGED")
 	self.bar:RegisterEvent("UNIT_PET")
-	self.bar:RegisterEvent("UNIT_FLAGS")
+	self.bar:RegisterUnitEvent("UNIT_FLAGS", "pet")
 	self.bar:RegisterEvent("PET_BAR_UPDATE")
 	self.bar:RegisterEvent("PET_BAR_UPDATE_COOLDOWN")
 	self.bar:RegisterEvent("PET_BAR_UPDATE_USABLE")
@@ -68,7 +68,13 @@ function PetBarMod:OnEnable()
 end
 
 function PetBarMod:ReassignBindings()
-	if InCombatLockdown() then return end
+	if InCombatLockdown() then
+		self.pendingBindings = true
+		self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
+	self.pendingBindings = nil
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
 	if not self.bar or not self.bar.buttons then return end
 	ClearOverrideBindings(self.bar)
 
@@ -77,7 +83,9 @@ function PetBarMod:ReassignBindings()
 			local button, real_button = ("BONUSACTIONBUTTON%d"):format(i), ("CLICK BT4PetButton%d:LeftButton"):format(i)
 			for k=1, select('#', GetBindingKey(real_button)) do
 				local key = select(k, GetBindingKey(real_button))
-				SetOverrideBinding(self.bar, false, key, button)
+				if key and key ~= "" then
+					SetOverrideBinding(self.bar, false, key, button)
+				end
 			end
 		end
 	else
@@ -85,9 +93,19 @@ function PetBarMod:ReassignBindings()
 			local button, real_button = ("BONUSACTIONBUTTON%d"):format(i), ("BT4PetButton%d"):format(i)
 			for k=1, select('#', GetBindingKey(button)) do
 				local key = select(k, GetBindingKey(button))
-				SetOverrideBindingClick(self.bar, false, key, real_button)
+				if key and key ~= "" then
+					SetOverrideBindingClick(self.bar, false, key, real_button)
+				end
 			end
 		end
+	end
+end
+
+function PetBarMod:PLAYER_REGEN_ENABLED()
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	if self.pendingBindings then
+		self.pendingBindings = nil
+		self:ReassignBindings()
 	end
 end
 

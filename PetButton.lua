@@ -12,6 +12,16 @@ local PetButton_MT = {__index = PetButtonPrototype}
 local Masque = LibStub("Masque", true)
 local KeyBound = LibStub("LibKeyBound-1.0")
 
+local issecret = issecretvalue or function() return false end
+
+local function setCooldownSafe(cooldown, start, duration, enable)
+	if issecret(start) or issecret(duration) or issecret(enable) then
+		cooldown:SetCooldown(start, duration)
+	else
+		CooldownFrame_Set(cooldown, start, duration, enable)
+	end
+end
+
 local function onEnter(self, ...)
 	if not (Bartender4.db.profile.tooltip == "nocombat" and InCombatLockdown()) and Bartender4.db.profile.tooltip ~= "disabled" then
 		self:OnEnter(...)
@@ -38,14 +48,18 @@ local function onReceiveDrag(self)
 end
 
 local function BT4ShowAutoCastEnabled(self, isEnabled)
-	if (isEnabled) then
-		BT4AutoCastOverlayManager:AddActiveShine(self);
-	else
-		BT4AutoCastOverlayManager:RemoveActiveShine(self);
+	local enabled = not issecret(isEnabled) and isEnabled and true or false
+	local manager = Bartender4.AutoCastOverlayManager or BT4AutoCastOverlayManager
+	if manager then
+		if enabled then
+			manager:AddActiveShine(self)
+		else
+			manager:RemoveActiveShine(self)
+		end
 	end
 
 	for _, sparkle in ipairs(self.sparkles) do
-		sparkle:SetShown(isEnabled);
+		sparkle:SetShown(enabled)
 	end
 end
 
@@ -58,7 +72,8 @@ function Bartender4.PetButton:Create(id, parent)
 	button.id = id
 	button.parent = parent
 
-	if button.AutoCastOverlay and BT4AutoCastOverlayManager then
+	local manager = Bartender4.AutoCastOverlayManager or BT4AutoCastOverlayManager
+	if button.AutoCastOverlay and manager then
 		button.AutoCastOverlay.ShowAutoCastEnabled = BT4ShowAutoCastEnabled
 	end
 
@@ -84,25 +99,38 @@ end
 function PetButtonPrototype:Update()
 	local name, texture, isToken, isActive, autoCastAllowed, autoCastEnabled, spellID = GetPetActionInfo(self.id)
 
-	if not isToken then
+	local token = not issecret(isToken) and isToken
+	if not token then
 		self.icon:SetTexture(texture)
 		self.tooltipName = name
 	else
-		self.icon:SetTexture(_G[texture])
-		self.tooltipName = _G[name]
+		self.icon:SetTexture(not issecret(texture) and texture and _G[texture] or nil)
+		self.tooltipName = not issecret(name) and name and _G[name] or nil
 	end
 
-	self.isToken = isToken
+	self.isToken = token
 
-	if spellID then
-		local spell = Spell:CreateFromSpellID(spellID)
-		self.spellDataLoadedCancelFunc = spell:ContinueWithCancelOnSpellLoad(function()
-			self.tooltipSubtext = spell:GetSpellSubtext()
-		end)
+	local safeSpellID = not issecret(spellID) and spellID or nil
+	if safeSpellID ~= self.lastSpellID then
+		if self.spellDataLoadedCancelFunc then
+			self.spellDataLoadedCancelFunc()
+			self.spellDataLoadedCancelFunc = nil
+		end
+		self.lastSpellID = safeSpellID
+		if safeSpellID then
+			local spell = Spell:CreateFromSpellID(safeSpellID)
+			self.spellDataLoadedCancelFunc = spell:ContinueWithCancelOnSpellLoad(function()
+				self.tooltipSubtext = spell:GetSpellSubtext()
+			end)
+		else
+			self.tooltipSubtext = nil
+		end
 	end
 
-	if isActive then
-		if IsPetAttackAction(self.id) then
+	local active = not issecret(isActive) and isActive
+	if active then
+		local isAttack = IsPetAttackAction(self.id)
+		if not issecret(isAttack) and isAttack then
 			if self.StartFlash then
 				self:StartFlash()
 			end
@@ -122,26 +150,30 @@ function PetButtonPrototype:Update()
 		self:SetChecked(false)
 	end
 
+	local safeAutoCastAllowed = not issecret(autoCastAllowed) and autoCastAllowed and true or false
+	local safeAutoCastEnabled = not issecret(autoCastEnabled) and autoCastEnabled and true or false
 	if self.AutoCastOverlay then -- 11.0
-		self.AutoCastOverlay:SetShown(autoCastAllowed)
-		self.AutoCastOverlay:ShowAutoCastEnabled(autoCastEnabled)
+		self.AutoCastOverlay:SetShown(safeAutoCastAllowed)
+		self.AutoCastOverlay:ShowAutoCastEnabled(safeAutoCastEnabled)
 	else
-		if autoCastAllowed then
+		if safeAutoCastAllowed then
 			self.AutoCastable:Show()
 
-			if autoCastEnabled then
+			if safeAutoCastEnabled then
 				AutoCastShine_AutoCastStart(self.AutoCastShine)
 			else
 				AutoCastShine_AutoCastStop(self.AutoCastShine)
 			end
 		else
-				self.AutoCastable:Hide()
-				AutoCastShine_AutoCastStop(self.AutoCastShine)
+			self.AutoCastable:Hide()
+			AutoCastShine_AutoCastStop(self.AutoCastShine)
 		end
 	end
 
-	if texture then
-		if GetPetActionsUsable() then
+	local hasTexture = issecret(texture) or (texture ~= nil and texture ~= false)
+	if hasTexture then
+		local usable = GetPetActionsUsable()
+		if not issecret(usable) and usable then
 			self.icon:SetDesaturated(false)
 		else
 			self.icon:SetDesaturated(true)
@@ -227,14 +259,16 @@ end
 
 function PetButtonPrototype:HideGrid()
 	if self.showgrid > 0 then self.showgrid = self.showgrid - 1 end
-	if self.showgrid == 0  and not (GetPetActionInfo(self.id)) and not self.parent.config.showgrid then
+	local petAction = GetPetActionInfo(self.id)
+	local hasAction = issecret(petAction) or (petAction ~= nil)
+	if self.showgrid == 0 and not hasAction and not self.parent.config.showgrid then
 		self:SetAlpha(0.0)
 	end
 end
 
 function PetButtonPrototype:UpdateCooldown()
 	local start, duration, enable = GetPetActionCooldown(self.id)
-	CooldownFrame_Set(self.cooldown, start, duration, enable)
+	setCooldownSafe(self.cooldown, start, duration, enable)
 
 	if not GameTooltip:IsForbidden() and GameTooltip:GetOwner() == self then
 		self:OnEnter()
@@ -289,8 +323,12 @@ end
 local actionTmpl = "Pet Button %d (%s)"
 function PetButtonPrototype:GetActionName()
 	local id = self.id
-	local name, _, _, token = GetPetActionInfo(id)
-	if token and name then name = _G[name] end
+	local name, _, token = GetPetActionInfo(id)
+	if issecret(name) then
+		name = nil
+	elseif not issecret(token) and token and name then
+		name = _G[name]
+	end
 	return format(actionTmpl, id, name or "empty")
 end
 

@@ -1,0 +1,5 @@
+.release
+.vscode
+libs/*
+!libs/LibDataBroker-1.1.lua
+!libs/SimpleSticky.lua

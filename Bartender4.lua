@@ -49,6 +49,7 @@ function Bartender4:OnInitialize()
 
 	self.Locked = true
 	self:RegisterEvent("PLAYER_REGEN_DISABLED", "CombatLockdown")
+	self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnLeaveCombat")
 
 	self:HideBlizzard()
 	self:RegisterPetBattleDriver()
@@ -91,11 +92,12 @@ function Bartender4:OnInitialize()
 	end
 
 	if AutoCastOverlayManager and AutoCastOverlayManagerMixin then
-		BT4AutoCastOverlayManager = CreateFrame("Frame")
-		Mixin(BT4AutoCastOverlayManager, AutoCastOverlayManagerMixin)
+		local manager = CreateFrame("Frame")
+		Mixin(manager, AutoCastOverlayManagerMixin)
 
-		BT4AutoCastOverlayManager:OnLoad()
-		BT4AutoCastOverlayManager:SetScript("OnUpdate", BT4AutoCastOverlayManager.OnUpdate)
+		manager:OnLoad()
+		manager:SetScript("OnUpdate", manager.OnUpdate)
+		self.AutoCastOverlayManager = manager
 	end
 end
 
@@ -115,6 +117,10 @@ function Bartender4:RegisterDefaultsKey(key, subdefaults)
 end
 
 function Bartender4:UpdateModuleConfigs()
+	if InCombatLockdown() then
+		self:RunOutOfCombat("UpdateModuleConfigs", self.UpdateModuleConfigs, self)
+		return
+	end
 	local unlock = false
 	if not self.Locked then
 		self:Lock()
@@ -165,6 +171,10 @@ end
 
 function Bartender4:UpdateBlizzardVehicle()
 	if not OverrideActionBar then return end -- classic doesn't have this
+	if InCombatLockdown() then
+		self:RunOutOfCombat("UpdateBlizzardVehicle", self.UpdateBlizzardVehicle, self)
+		return
+	end
 	if self.db.profile.blizzardVehicle then
 		--MainMenuBar:SetParent(UIParent)
 		OverrideActionBar:SetParent(UIParent)
@@ -175,14 +185,14 @@ function Bartender4:UpdateBlizzardVehicle()
 			self.vehicleController = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
 			self.vehicleController:SetFrameRef("overrideActionBar", OverrideActionBar)
 			self.vehicleController:SetAttribute("_onstate-vehicle", [[
+				local f = self:GetFrameRef("overrideActionBar")
+				local page = f and tonumber(f:GetAttribute("actionpage")) or 0
 				if newstate == "override" then
-					local f = self:GetFrameRef("overrideActionBar")
-					local page = f and tonumber(f:GetAttribute("actionpage")) or 0
 					if page > 10 or (HasOverrideActionBar() and (GetOverrideBarIndex() or 0) > 10) or HasVehicleActionBar() then
 						newstate = "vehicle"
 					end
 				end
-				if newstate == "vehicle" then
+				if newstate == "vehicle" and (HasVehicleActionBar() or HasOverrideActionBar() or page > 10) then
 					for i=1,6 do
 						local button, vbutton = ("CLICK BT4Button%d:Keybind"):format(i), ("ACTIONBUTTON%d"):format(i)
 						for k=1,select("#", GetBindingKey(button)) do
@@ -211,6 +221,47 @@ function Bartender4:UpdateBlizzardVehicle()
 		if self.vehicleController then
 			UnregisterStateDriver(self.vehicleController, "vehicle")
 			self.vehicleController:SetAttribute("state-vehicle", "novehicle")
+		end
+	end
+end
+
+local outOfCombatQueue = {}
+local outOfCombatOrder = {}
+
+function Bartender4:RunOutOfCombat(key, func, ...)
+	if not InCombatLockdown() then
+		return func(...)
+	end
+	if key == nil then
+		key = func
+	end
+	if not outOfCombatQueue[key] then
+		outOfCombatOrder[#outOfCombatOrder + 1] = key
+	end
+	outOfCombatQueue[key] = {
+		func = func,
+		args = { ... },
+		n = select("#", ...),
+	}
+end
+
+function Bartender4:OnLeaveCombat()
+	if InCombatLockdown() or #outOfCombatOrder == 0 then
+		return
+	end
+	local order = outOfCombatOrder
+	local queue = outOfCombatQueue
+	outOfCombatOrder = {}
+	outOfCombatQueue = {}
+	for i = 1, #order do
+		local key = order[i]
+		local entry = queue[key]
+		if entry then
+			if InCombatLockdown() then
+				self:RunOutOfCombat(key, entry.func, unpack(entry.args, 1, entry.n))
+			else
+				entry.func(unpack(entry.args, 1, entry.n))
+			end
 		end
 	end
 end
@@ -336,6 +387,10 @@ function Bartender4:Unlock(fromEditMode)
 end
 
 function Bartender4:Lock()
+	if InCombatLockdown() then
+		self:RunOutOfCombat("Lock", self.Lock, self)
+		return
+	end
 	if not self.Locked then
 		self.Locked = true
 		Bartender4.Bar:ForAll("Lock")
@@ -349,7 +404,22 @@ function Bartender4:UpdateSnapFromEditMode()
 	end
 end
 
+local issecretvalue = _G.issecretvalue
+
 Bartender4.Util = {}
+function Bartender4.Util:IsSecret(val)
+	return (issecretvalue and issecretvalue(val)) and true or false
+end
+
+function Bartender4.Util:SetCooldownSafe(cooldown, start, duration, enable)
+	if not cooldown then return end
+	if self:IsSecret(start) or self:IsSecret(duration) or self:IsSecret(enable) then
+		cooldown:SetCooldown(start, duration)
+	else
+		CooldownFrame_Set(cooldown, start, duration, enable)
+	end
+end
+
 function Bartender4.Util:PurgeKey(t, k)
 	t[k] = nil
 	local c = 42
@@ -358,7 +428,7 @@ function Bartender4.Util:PurgeKey(t, k)
 			t[c] = nil
 		end
 		c = c + 1
-	until issecurevariable(t, k)
+	until issecurevariable(t, k) or c >= 10000
 end
 
 function Bartender4.Util:Merge(target, source)
@@ -379,6 +449,10 @@ function Bartender4.modulePrototype:ToggleModule(info, value)
 		self.db.profile.enabled = value
 	else
 		value = self.db.profile.enabled
+	end
+	if InCombatLockdown() then
+		Bartender4:RunOutOfCombat("ToggleModule:" .. tostring(self:GetName()), self.ToggleModule, self, info, value)
+		return
 	end
 	if value and not self:IsEnabled() then
 		self:Enable()
@@ -421,6 +495,10 @@ function createLDBLauncher()
 				if LibStub("AceConfigDialog-3.0").OpenFrames["Bartender4"] then
 					LibStub("AceConfigDialog-3.0"):Close("Bartender4")
 				else
+					if InCombatLockdown() then
+						Bartender4:Print(L["Cannot access options during combat."])
+						return
+					end
 					LibStub("AceConfigDialog-3.0"):Open("Bartender4")
 				end
 			end

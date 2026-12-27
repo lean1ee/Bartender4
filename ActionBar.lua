@@ -23,7 +23,7 @@ local initialPosition
 do
 	-- Sets the Bar to its initial Position in the Center of the Screen
 	function initialPosition(bar)
-		local offset = type(bar.id) == "number" and bar.id or 1
+		local offset = tonumber(bar.id) or 1
 		bar:ClearSetPoint("CENTER", 0, -250 + (offset-1) * 38)
 		bar:SavePosition()
 	end

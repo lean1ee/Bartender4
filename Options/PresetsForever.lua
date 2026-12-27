@@ -14,7 +14,7 @@ PresetsMod.showStatusBar = true
 function PresetsMod:ToggleModule(info, val)
 	-- We are always enabled. Period.
 	if not self:IsEnabled() then
-		self:Enabled()
+		self:Enable()
 	end
 end
 
@@ -127,6 +127,8 @@ local function BuildDoubleProfile()
 	Bartender4.db.profile.focuscastmodifier = false
 
 	config = Bartender4.db:GetNamespace("ActionBars").profile
+	config.actionbars[1].visibility.vehicleui = true
+	config.actionbars[1].visibility.overridebar = true
 	config.actionbars[1].padding = 6 / actionButtonScale
 	config.actionbars[1].position.scale = actionButtonScale
 	SetBarLocation( config.actionbars[1], "BOTTOM", -508, 41 )
@@ -209,6 +211,8 @@ local function BuildClassicBlizzardProfile()
 	Bartender4.db.profile.focuscastmodifier = false
 
 	config = Bartender4.db:GetNamespace("ActionBars").profile
+	config.actionbars[1].visibility.vehicleui = true
+	config.actionbars[1].visibility.overridebar = true
 	config.actionbars[1].padding = 6 / actionButtonScale
 	config.actionbars[1].position.scale = actionButtonScale
 	SetBarLocation( config.actionbars[1], "BOTTOM", -509, 41 )
@@ -293,6 +297,8 @@ local function BuildBlizzardProfile()
 	Bartender4.db.profile.focuscastmodifier = false
 
 	config = Bartender4.db:GetNamespace("ActionBars").profile
+	config.actionbars[1].visibility.vehicleui = true
+	config.actionbars[1].visibility.overridebar = true
 	config.actionbars[1].padding = 2
 	config.actionbars[1].showgrid = true
 	SetBarLocation( config.actionbars[1], "BOTTOM", -285, 61 + dy )
@@ -378,6 +384,8 @@ local function BuildModernArtClassicProfile()
 	Bartender4.db.profile.focuscastmodifier = false
 
 	config = Bartender4.db:GetNamespace("ActionBars").profile
+	config.actionbars[1].visibility.vehicleui = true
+	config.actionbars[1].visibility.overridebar = true
 	config.actionbars[1].padding = 1.9
 	config.actionbars[1].position.scale = 1
 	SetBarLocation( config.actionbars[1], "BOTTOM", -595.5, 51 )

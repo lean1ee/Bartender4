@@ -106,7 +106,7 @@ local function updateQuestXP(bar, questXP)
 	local currXP, maxXP = bar.currXP, bar.maxBar
 
 	-- a capped bar (trial accounts) is shown full and has no real progress to add to
-	if questXP <= 0 or not maxXP or maxXP <= 0 or currXP >= maxXP or bar:IsCapped() then
+	if questXP <= 0 or not currXP or not maxXP or maxXP <= 0 or currXP >= maxXP or bar:IsCapped() then
 		segment:Hide()
 		restedSegment:Hide()
 		setLevelUpAnimation(bar, false)
@@ -144,7 +144,7 @@ local function addQuestXPToTooltip(bar, questXP)
 	local currXP, maxXP = bar.currXP, bar.maxBar
 
 	-- the bar does not always show a tooltip, and nothing is added to a tooltip of something else
-	if questXP <= 0 or not maxXP or maxXP <= 0 or bar:IsCapped() or not GameTooltip:IsShown() then
+	if questXP <= 0 or not currXP or not maxXP or maxXP <= 0 or bar:IsCapped() or not GameTooltip:IsShown() then
 		return
 	end
 

@@ -151,7 +151,13 @@ function BT4ActionBars:OnEnable()
 		if mtype == "font" then
 			for k, bar in pairs(self.actionbars) do
 				if bar.config.elements.hotkey.font == key or bar.config.elements.count.font == key or bar.config.elements.macro.font == key then
-					bar:UpdateButtonConfig()
+					if InCombatLockdown() then
+						self.pendingButtonConfigBars = self.pendingButtonConfigBars or {}
+						self.pendingButtonConfigBars[bar] = true
+						self:RegisterEvent("PLAYER_REGEN_ENABLED")
+					else
+						bar:UpdateButtonConfig()
+					end
 				end
 			end
 		end
@@ -233,7 +239,7 @@ function BT4ActionBars:ToggleModule()
 end
 
 function BT4ActionBars:UpdateButtons(force)
-	for i,v in ipairs(self.actionbars) do
+	for i,v in pairs(self.actionbars) do
 		for j,button in ipairs(v.buttons) do
 			button:UpdateAction(force)
 		end
@@ -252,8 +258,37 @@ local function MigrateKeybindBindings(target, ...)
 	return needSaving
 end
 
+function BT4ActionBars:PLAYER_REGEN_ENABLED()
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+
+	if self.pendingHousingState then
+		self.pendingHousingState = nil
+		self:HousingStateChanged(self.InHousing)
+	end
+
+	if self.reassignBindingsAfterCombat then
+		self.reassignBindingsAfterCombat = nil
+		self:ReassignBindings()
+	end
+
+	if self.pendingButtonConfigBars then
+		local bars = self.pendingButtonConfigBars
+		self.pendingButtonConfigBars = nil
+		for bar in pairs(bars) do
+			if not bar.disabled then
+				bar:UpdateButtonConfig()
+			end
+		end
+	end
+end
+
 function BT4ActionBars:HousingStateChanged(state)
 	self.InHousing = state
+	if InCombatLockdown() then
+		self.pendingHousingState = true
+		self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
 	if state and self.actionbars then
 		for id in pairs(BINDING_MAPPINGS) do
 			local frame = self.actionbars[id]
@@ -268,7 +303,12 @@ end
 
 local s_inReassignBindings = false
 function BT4ActionBars:ReassignBindings()
-	if InCombatLockdown() or s_inReassignBindings or self.InHousing then return end
+	if s_inReassignBindings or self.InHousing then return end
+	if InCombatLockdown() then
+		self.reassignBindingsAfterCombat = true
+		self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
 	s_inReassignBindings = true
 
 	if self.actionbars then

@@ -149,6 +149,8 @@ do
 	end
 end
 
+local issecret = issecretvalue or function() return false end
+
 local _, class = UnitClass("player")
 local function getStanceTable()
 	local tbl = {}
@@ -159,7 +161,13 @@ local function getStanceTable()
 
 	local num = GetNumShapeshiftForms()
 	for i = 1, num do
-		tbl[i] = C_Spell.GetSpellName(select(4, GetShapeshiftFormInfo(i)))
+		local spellID = select(4, GetShapeshiftFormInfo(i))
+		if not issecret(spellID) and spellID then
+			local name = C_Spell.GetSpellName(spellID)
+			if not issecret(name) and name then
+				tbl[i] = name
+			end
+		end
 	end
 	return tbl
 end
